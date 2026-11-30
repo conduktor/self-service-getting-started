@@ -33,13 +33,15 @@ platform/                    # Platform team resources
     website-analytics/<instance>/
 applications/                # Application team resources
   website-analytics/
-    dev/                     #   topics, subjects, connectors, groups, permissions
+    application-groups.yml   #   Console UI access, applied with an application API key
+    dev/                     #   topics, subjects, connectors, permissions
     prod/
-  heatmap/
-    dev/                     #   a second team, which reads website-analytics' data
+  heatmap/                   #   a second team, which reads website-analytics' data
+    application-groups.yml
+    dev/
 ```
 
-`platform/` is managed exclusively by the platform team. `applications/<app>/<instance>/`
+`platform/` is managed exclusively by the platform team. `applications/<app>/`
 belongs to the application team — in a real repo, enforced with CODEOWNERS.
 
 ## What's in here
@@ -52,7 +54,7 @@ belongs to the application team — in a real repo, enforced with CODEOWNERS.
 | `ApplicationInstance` | `platform/applications/<app>/<instance>.yml` | Binds the application to a cluster, sets its resource boundary and its policies |
 | `ResourcePolicy` | `platform/policies/` | Seven CEL guardrails on topics, subjects, connectors and application groups |
 | `Topic`, `Subject` | `applications/<app>/<instance>/` | The resources the team manages day to day |
-| `ApplicationGroup` | `applications/<app>/<instance>/` | Console UI access for the application's owners and team members |
+| `ApplicationGroup` | `applications/<app>/application-groups.yml` | Console UI access for the application's owners and team members |
 | `ApplicationInstancePermission` | `applications/website-analytics/<instance>/` | Cross-team access grants |
 
 ### The two teams
@@ -75,7 +77,7 @@ so it needs to read a topic it doesn't own — that's step 7.
 | `topic-rules-prod` | Topic | Strict prod rules (RF = 3, partitions 1-12, retention >= 1h, ISR >= 2) |
 | `subject-rules` | Subject | Requires `-key` or `-value` suffix, explicit compatibility |
 | `connector-rules` | Connector | Restricts plugin classes, `tasks.max` up to 8 |
-| `appgroup-restrictions` | ApplicationGroup | No direct members; on prod instances, only consume, view config and manage data quality |
+| `appgroup-restrictions` | ApplicationGroup | On prod instances, only consume, view config and manage data quality |
 
 Policies do nothing on their own. They apply because something references them. The first
 six are named by `spec.policyRef` on each ApplicationInstance. The dev and prod instances
@@ -194,7 +196,9 @@ Policies and applications are now visible in Console under **Resource policies**
 **Application Catalog**. Delegation is complete — everything from here is the application
 team's work.
 
-## 4. Apply the application team's resources
+## 4. Apply the application teams' resources
+
+Topics and subjects first, one instance at a time:
 
 ```bash
 docker compose exec -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
@@ -207,19 +211,48 @@ docker compose exec -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
   conduktor apply -f applications/heatmap/dev/
 ```
 
-Each team's `dev/` folder also has an owners ApplicationGroup: `website-analytics-dev-owners`
-for alice and `heatmap-dev-owners` for bob. Owning an Application doesn't give its owners UI
-access in Console. To do that, the application creates an ApplicationGroup for them. It's an
-application-owned resource, so it lives in the team's folder rather than under `platform/`.
-Log in as `alice@conduktor.io` / `aliceP4ss!` and you can browse website-analytics' dev
-topics, but not heatmap's. The owners groups also carry `instancePermissions` that let alice
-and bob request and approve access to each other's topics in Console, which step 7 uses.
+Then each team gives its people access to Console with ApplicationGroups. A group can cover
+every instance of its application, so it's managed with an **application API key**: a
+credential scoped to the application rather than to one of its instances. Only an
+application's owners can create one, so alice and bob each mint their own by logging in:
+
+```bash
+WA_APP_TOKEN=$(docker compose exec -T \
+  -e CDK_USER=alice@conduktor.io \
+  -e CDK_PASSWORD='aliceP4ss!' \
+  conduktor-ctl conduktor token create application --application=website-analytics groups-key)
+
+docker compose exec -e CDK_API_KEY=$WA_APP_TOKEN conduktor-ctl \
+  conduktor apply -f applications/website-analytics/
+
+HM_APP_TOKEN=$(docker compose exec -T \
+  -e CDK_USER=bob@conduktor.io \
+  -e CDK_PASSWORD='bobP4ss!' \
+  conduktor-ctl conduktor token create application --application=heatmap groups-key)
+
+docker compose exec -e CDK_API_KEY=$HM_APP_TOKEN conduktor-ctl \
+  conduktor apply -f applications/heatmap/
+```
+
+`apply -f` on a folder doesn't recurse, so `applications/website-analytics/` picks up
+`application-groups.yml` and not the instance folders.
+
+An application API key reads its application and manages its ApplicationGroups, and that's
+all: it can't create topics, and alice's key can't touch heatmap's groups. Application
+*instance* keys can't manage ApplicationGroups at all, because the stack runs Console with
+`CDK_APPLICATIONGROUPSTRICTSECURITY=true`. Without it, a key for one environment could apply
+a group that grants access to another. See
+[Secure application groups across environments](https://docs.conduktor.io/guide/tutorials/secure-application-groups).
+
+Owning an Application doesn't give its owners UI access in Console. The owners groups do
+that: `website-analytics-dev-owners` for alice and `heatmap-dev-owners` for bob. Log in as
+`alice@conduktor.io` / `aliceP4ss!` and you can browse website-analytics' dev topics, but not
+heatmap's. The owners groups also carry `instancePermissions` that let alice and bob request
+and approve access to each other's topics in Console, which step 7 uses.
 
 alice and bob are listed in `members` because they're local users: `externalGroups` are
 matched against the groups your identity provider sends at login, and local users have none.
 With SSO you'd use `externalGroups`, as `website-analytics-dev-developers` does.
-`appgroup-restrictions` forbids direct members, which is fine here because step 4 uses the
-admin token.
 
 Because these topics belong to an Application Instance, Console links them to their owner in
 the Topic Catalog. That's how another team discovers who owns a topic — and requests access
@@ -296,10 +329,14 @@ Try a few variations to get a feel for the guardrails:
   `website-analytics-dev`. `topic-rules-dev` caps dev at three. Keep the `prod` name or the
   `prod` token and you hit the ownership boundary instead, before any policy runs.
 - Re-apply `applications/website-analytics/<instance>/` with an application-instance token
-  rather than the admin one. Step 4 used the admin token, so none of those resources were
-  policy-checked; an application token runs them through the guardrails, including
-  `appgroup-restrictions` on the ApplicationGroups. The dev owners group fails it, because
-  it lists alice directly.
+  rather than the admin one. Step 4 applied those topics and subjects with the admin token,
+  so they weren't policy-checked; an application token runs them through the guardrails.
+- Apply `applications/website-analytics/` with the instance token. Strict application group
+  security rejects every ApplicationGroup and tells you to use an application token.
+- Add `topicProduce` to `website-analytics-prod-readers` and re-apply it with alice's
+  application key. `appgroup-restrictions` rejects it: production groups can only consume,
+  view config and manage data quality. Application keys go through policies; only admin keys
+  bypass them.
 
 ## 6. Grant a policy exception
 

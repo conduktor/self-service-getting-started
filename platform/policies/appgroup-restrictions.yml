@@ -4,10 +4,8 @@ metadata:
   name: appgroup-restrictions
 spec:
   targetKind: ApplicationGroup
-  description: "Enforces group-based membership and restricts production permissions"
+  description: "Restricts what ApplicationGroups can grant on production instances"
   rules:
-    - condition: "!has(spec.members) || spec.members.size() == 0"
-      errorMessage: "Direct user membership is not allowed — use externalGroups to manage membership via your identity provider"
     - condition: >
         spec.permissions
             .filter(p, p.appInstance.endsWith("-prod") && p.resourceType == "TOPIC")

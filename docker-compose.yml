@@ -48,7 +48,7 @@ services:
       start_period: 10s
 
   conduktor-console:
-    image: conduktor/conduktor-console:1.47.1
+    image: conduktor/conduktor-console:1.49.0
     hostname: console
     container_name: console
     ports:
@@ -60,6 +60,10 @@ services:
       # Self-service is a licensed feature. Without a license Console runs on the Free
       # plan and every Self-service API call returns 403.
       CDK_LICENSE: ${CDK_LICENSE:-}
+      # Application instance API keys can't create or change ApplicationGroups.
+      # Groups are applied with an application API key instead, which covers the
+      # whole application. See https://docs.conduktor.io/guide/tutorials/secure-application-groups
+      CDK_APPLICATIONGROUPSTRICTSECURITY: "true"
       CDK_MONITORING_CORTEX-URL: http://conduktor-monitoring:9009/
       CDK_MONITORING_ALERT-MANAGER-URL: http://conduktor-monitoring:9010/
       CDK_MONITORING_CALLBACK-URL: http://console:8080/monitoring/api/
@@ -76,7 +80,7 @@ services:
 
   conduktor-monitoring:
     hostname: conduktor-monitoring
-    image: conduktor/conduktor-console-cortex:1.47.1
+    image: conduktor/conduktor-console-cortex:1.49.0
     environment:
       CDK_CONSOLE-URL: "http://console:8080"
 
@@ -188,7 +192,7 @@ services:
         condition: service_healthy
 
   conduktor-gateway:
-    image: conduktor/conduktor-gateway:3.21.1
+    image: conduktor/conduktor-gateway:3.23.1
     hostname: conduktor-gateway
     container_name: conduktor-gateway
     ports:
@@ -234,7 +238,7 @@ services:
         condition: service_healthy
 
   conduktor-ctl:
-    image: conduktor/conduktor-ctl:v0.9.2
+    image: conduktor/conduktor-ctl:v0.10.0
     container_name: conduktor-ctl
     entrypoint: sleep infinity # keep the container up so you can exec into it
     volumes:

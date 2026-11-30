@@ -1,13 +1,18 @@
-# Owning an Application doesn't give its owners UI access in Console. To do that,
-# the application creates an ApplicationGroup for them. It's an application-owned
-# resource, so it lives here in the team's folder rather than under platform/.
+# ApplicationGroups give people Console UI access to heatmap's resources.
 #
-# bob is listed in `members` because he's a local user: externalGroups are
-# matched against the groups your identity provider sends at login, and local
-# users log in with none. With SSO, use externalGroups instead. appgroup-restrictions
-# forbids direct members, so this file is applied with the admin token in step 4.
+# They're applied with an *application* API key, which bob, as the owner of
+# heatmap, mints for this one job. An application API key covers every instance of
+# the application but can't touch Kafka resources. Application *instance* keys
+# can't manage ApplicationGroups at all: the stack runs with strict application
+# group security on (CDK_APPLICATIONGROUPSTRICTSECURITY in docker-compose.yml).
+# See https://docs.conduktor.io/guide/tutorials/secure-application-groups
 #
-# The same group also carries access other teams grant to heatmap-dev with
+# Owning an Application doesn't give its owners UI access in Console, so the
+# owners group comes first. bob is listed in `members` because local users
+# log in with no identity-provider groups for externalGroups to match. With SSO,
+# use externalGroups.
+#
+# The owners group also carries access other teams grant to heatmap-dev with
 # userPermission: READ (see step 7 of the README).
 ---
 apiVersion: self-serve/v1
