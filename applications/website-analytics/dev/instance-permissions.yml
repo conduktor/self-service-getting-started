@@ -1,20 +1,5 @@
-# Cross-team sharing: website-analytics owns website-analytics.dev.clicks, so
-# website-analytics grants access to it. The platform team isn't in the loop.
+# Cross-team access grants for topics website-analytics-dev owns.
 #
-# This stays commented out until step 7 of the README, which uncomments it so you
-# can see heatmap denied first and allowed after.
-#
-# apiVersion: self-serve/v1
-# kind: ApplicationInstancePermission
-# metadata:
-#   application: website-analytics
-#   appInstance: website-analytics-dev
-#   name: website-analytics-dev-clicks-to-heatmap-dev
-# spec:
-#   resource:
-#     type: TOPIC
-#     name: "website-analytics.dev.clicks"
-#     patternType: LITERAL
-#   serviceAccountPermission: READ # ACLs for sa-heatmap-dev on Kafka
-#   userPermission: READ           # heatmap-dev's ApplicationGroups can read it in Console
-#   grantedTo: "heatmap-dev"       # the other team's ApplicationInstance
+# website-analytics owns its topics, so website-analytics grants access to them.
+# The platform team isn't in the loop. Step 7 of the README appends a grant here
+# that lets heatmap-dev read website-analytics.dev.clicks.

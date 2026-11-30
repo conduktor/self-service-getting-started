@@ -33,6 +33,11 @@ metadata:
     business-unit: marketing
     confidentiality: internal
     team: website-analytics
+  description: |
+    # Clicks
+    One event per click on the company website, with the page and the click's
+    position on screen. heatmap reads this topic to build click heatmaps.
+  descriptionIsEditable: true
 spec:
   replicationFactor: 3
   partitions: 3

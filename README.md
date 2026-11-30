@@ -165,6 +165,11 @@ Open `platform/applications/website-analytics/prod.yml` and look at what an
 ApplicationInstance declares:
 
 ```yaml
+apiVersion: self-serve/v1
+kind: ApplicationInstance
+metadata:
+  application: website-analytics
+  name: website-analytics-prod
 spec:
   cluster: "kafka-local"
   serviceAccount: "sa-website-analytics-prod"
@@ -202,12 +207,9 @@ Everything under `applications/` belongs to the teams, and they apply it with th
 credentials. No admin token is involved: alice works on website-analytics and bob on
 heatmap.
 
-### Give the team access to Console
+### Give the team access to the Console UI
 
-ApplicationGroups come first. A group can cover every instance of its application, so it's
-managed with an **application API key**: a credential scoped to the application rather than
-to one of its instances. Only an application's owners can create one, so alice and bob each
-mint their own by logging in:
+ApplicationGroups come first. An application group allows an app owner to manage UI permissions. An app group can cover every instance of its application, so it's managed with an **application API key**: a credential scoped to the application rather than to one of its instances. Only an application's owners can create one, so alice and bob each mint their own with the CLI:
 
 ```bash
 WA_APP_TOKEN=$(docker compose exec -T \
@@ -216,7 +218,7 @@ WA_APP_TOKEN=$(docker compose exec -T \
   conduktor-ctl conduktor token create application --application=website-analytics groups-key)
 
 docker compose exec -e CDK_API_KEY=$WA_APP_TOKEN conduktor-ctl \
-  conduktor apply -f applications/website-analytics/
+  conduktor apply -f applications/website-analytics/application-groups.yml
 
 HM_APP_TOKEN=$(docker compose exec -T \
   -e CDK_USER=bob@conduktor.io \
@@ -224,11 +226,8 @@ HM_APP_TOKEN=$(docker compose exec -T \
   conduktor-ctl conduktor token create application --application=heatmap groups-key)
 
 docker compose exec -e CDK_API_KEY=$HM_APP_TOKEN conduktor-ctl \
-  conduktor apply -f applications/heatmap/
+  conduktor apply -f applications/heatmap/application-groups.yml
 ```
-
-`apply -f` on a folder doesn't recurse, so `applications/website-analytics/` picks up
-`application-groups.yml` and not the instance folders.
 
 An application API key reads its application and manages its ApplicationGroups, and that's
 all: it can't create topics, and alice's key can't touch heatmap's groups. Application
@@ -367,8 +366,6 @@ the repo as `platform/exceptions/website-analytics/prod/high-partition-topic.yml
 label recording the ticket that authorized it.
 
 ```bash
-rm applications/website-analytics/prod/replay.yml
-
 docker compose exec -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
   conduktor apply -f platform/exceptions/website-analytics/prod/
 ```
@@ -393,7 +390,7 @@ docker compose exec -T kafka-1 /opt/kafka/bin/kafka-console-producer.sh \
   --producer-property security.protocol=SASL_PLAINTEXT \
   --producer-property sasl.mechanism=PLAIN \
   --producer-property 'sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username="sa-website-analytics-dev" password="dev-secret";' \
-  <<< '{"page":"/pricing","x":412,"y":88}'
+  <<< '{"session_id":"s-42","page":"/pricing","x":412,"y":88}'
 ```
 
 Then try to read them as heatmap:
@@ -434,10 +431,12 @@ Console creates the `ApplicationInstancePermission` for you:
 them can do the other's half: bob can't approve requests for website-analytics' topics, and
 alice can't request access on heatmap's behalf.
 
-**Option B: grant through GitOps.** Uncomment the resource in
+**Option B: grant through GitOps.** Add the grant to
 `applications/website-analytics/dev/instance-permissions.yml`:
 
-```yaml
+```bash
+cat >> applications/website-analytics/dev/instance-permissions.yml <<'EOF'
+---
 apiVersion: self-serve/v1
 kind: ApplicationInstancePermission
 metadata:
@@ -452,9 +451,10 @@ spec:
   serviceAccountPermission: READ # ACLs for sa-heatmap-dev on Kafka
   userPermission: READ           # heatmap-dev's ApplicationGroups can read it in the Console UI
   grantedTo: "heatmap-dev"       # the other team's ApplicationInstance
+EOF
 ```
 
-and apply it as website-analytics, with alice's key for its dev instance from step 4 — no
+Then apply it as website-analytics, with alice's key for its dev instance from step 4 — no
 admin token involved:
 
 ```bash
