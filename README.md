@@ -212,7 +212,8 @@ for alice and `heatmap-dev-owners` for bob. Owning an Application doesn't give i
 access in Console. To do that, the application creates an ApplicationGroup for them. It's an
 application-owned resource, so it lives in the team's folder rather than under `platform/`.
 Log in as `alice@conduktor.io` / `aliceP4ss!` and you can browse website-analytics' dev
-topics, but not heatmap's.
+topics, but not heatmap's. The owners groups also carry `instancePermissions` that let alice
+and bob request and approve access to each other's topics in Console, which step 7 uses.
 
 alice and bob are listed in `members` because they're local users: `externalGroups` are
 matched against the groups your identity provider sends at login, and local users have none.
@@ -360,7 +361,25 @@ The consumer group is fine — heatmap owns the `heatmap.dev.` prefix — but th
 heatmap's to read.
 
 Access is website-analytics' decision, not the platform team's: they own the topic, so they
-own the grant. Uncomment the resource in
+own the grant. There are two ways to give it. Pick one; both end in the same
+`ApplicationInstancePermission`.
+
+**Option A: request and approve in Console.** The owners ApplicationGroups from step 4
+carry two instance permissions. `applicationInstancePermissionRequestAccess` lets bob ask
+for access on heatmap-dev's behalf, and `applicationInstancePermissionGrantAccess` lets
+alice approve requests for website-analytics-dev's topics.
+
+1. Log in as `bob@conduktor.io` / `bobP4ss!`. In the **Topic Catalog**, open
+   `website-analytics.dev.clicks` and request **Read** access for `heatmap-dev`.
+2. Log in as `alice@conduktor.io` / `aliceP4ss!`. In the **Application Catalog**, open
+   **Website Analytics**, go to the **Access requests** tab and approve bob's request.
+
+Console creates the `ApplicationInstancePermission` for you:
+`conduktor get ApplicationInstancePermission` lists it, named after the request. Neither of
+them can do the other's half: bob can't approve requests for website-analytics' topics, and
+alice can't request access on heatmap's behalf.
+
+**Option B: grant through GitOps.** Uncomment the resource in
 `applications/website-analytics/dev/instance-permissions.yml`:
 
 ```yaml
@@ -376,7 +395,7 @@ spec:
     name: "website-analytics.dev.clicks"
     patternType: LITERAL
   serviceAccountPermission: READ # ACLs for sa-heatmap-dev on Kafka
-  userPermission: READ           # heatmap-dev's ApplicationGroups can read it in Console
+  userPermission: READ           # heatmap-dev's ApplicationGroups can read it in the Console UI
   grantedTo: "heatmap-dev"       # the other team's ApplicationInstance
 ```
 
@@ -391,7 +410,7 @@ docker compose exec -e CDK_API_KEY=$WA_DEV_TOKEN conduktor-ctl \
   conduktor apply -f applications/website-analytics/dev/instance-permissions.yml
 ```
 
-Run the consumer again and the click comes through. Conduktor gave `sa-heatmap-dev` READ
+Whichever option you picked, run the consumer again and the click comes through. Conduktor gave `sa-heatmap-dev` READ
 and DESCRIBE_CONFIGS ACLs on that one topic, and nothing else. Log in as
 `bob@conduktor.io` / `bobP4ss!` and he can now read the topic's messages in Console
 too. `userPermission: READ` gives the grant to heatmap-dev's ApplicationGroups, and bob is
@@ -404,7 +423,9 @@ deleting it revokes the access.
 
 In a real repo, heatmap opens a pull request that adds this file to website-analytics'
 folder, and website-analytics' CODEOWNERS approve it. The record of who can read the topic,
-and who agreed to it, is the file and its history.
+and who agreed to it, is the file and its history. The two options combine: a request raised
+in Console has a **GitOps (YAML)** tab with the matching file, and applying it marks the
+request approved.
 
 ## 8. Tear down
 

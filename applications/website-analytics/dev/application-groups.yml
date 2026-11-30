@@ -17,6 +17,11 @@ spec:
   description: "UI access for website-analytics' owners to everything website-analytics-dev owns"
   members:
     - alice@conduktor.io
+  instancePermissions:
+    - appInstance: website-analytics-dev
+      permissions:
+        - applicationInstancePermissionRequestAccess # ask other teams for access from the Topic Catalog
+        - applicationInstancePermissionGrantAccess   # approve requests for website-analytics-dev's topics
   permissions:
     - appInstance: website-analytics-dev
       resourceType: TOPIC

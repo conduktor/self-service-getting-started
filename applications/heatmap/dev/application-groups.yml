@@ -20,6 +20,11 @@ spec:
   description: "UI access for heatmap's owners to everything heatmap-dev owns or is granted"
   members:
     - bob@conduktor.io
+  instancePermissions:
+    - appInstance: heatmap-dev
+      permissions:
+        - applicationInstancePermissionRequestAccess # ask other teams for access from the Topic Catalog
+        - applicationInstancePermissionGrantAccess   # approve requests for heatmap-dev's topics
   permissions:
     - appInstance: heatmap-dev
       resourceType: TOPIC
