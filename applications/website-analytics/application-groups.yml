@@ -27,6 +27,10 @@ spec:
       permissions:
         - applicationInstancePermissionRequestAccess # ask other teams for access from the Topic Catalog
         - applicationInstancePermissionGrantAccess   # approve requests for website-analytics-dev's topics
+        - applicationInstanceApiKeyManage            # mint instance API keys for CI and step 4
+    - appInstance: website-analytics-prod
+      permissions:
+        - applicationInstanceApiKeyManage            # alice applies prod resources too
   permissions:
     - appInstance: website-analytics-dev
       resourceType: TOPIC

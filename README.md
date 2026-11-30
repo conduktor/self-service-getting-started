@@ -198,23 +198,16 @@ team's work.
 
 ## 4. Apply the application teams' resources
 
-Topics and subjects first, one instance at a time:
+Everything under `applications/` belongs to the teams, and they apply it with their own
+credentials. No admin token is involved: alice works on website-analytics and bob on
+heatmap.
 
-```bash
-docker compose exec -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
-  conduktor apply -f applications/website-analytics/dev/
+### Give the team access to Console
 
-docker compose exec -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
-  conduktor apply -f applications/website-analytics/prod/
-
-docker compose exec -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
-  conduktor apply -f applications/heatmap/dev/
-```
-
-Then each team gives its people access to Console with ApplicationGroups. A group can cover
-every instance of its application, so it's managed with an **application API key**: a
-credential scoped to the application rather than to one of its instances. Only an
-application's owners can create one, so alice and bob each mint their own by logging in:
+ApplicationGroups come first. A group can cover every instance of its application, so it's
+managed with an **application API key**: a credential scoped to the application rather than
+to one of its instances. Only an application's owners can create one, so alice and bob each
+mint their own by logging in:
 
 ```bash
 WA_APP_TOKEN=$(docker compose exec -T \
@@ -247,59 +240,93 @@ a group that grants access to another. See
 Owning an Application doesn't give its owners UI access in Console. The owners groups do
 that: `website-analytics-dev-owners` for alice and `heatmap-dev-owners` for bob. Log in as
 `alice@conduktor.io` / `aliceP4ss!` and you can browse website-analytics' dev topics, but not
-heatmap's. The owners groups also carry `instancePermissions` that let alice and bob request
-and approve access to each other's topics in Console, which step 7 uses.
+heatmap's. The owners groups also carry `instancePermissions`:
+
+- `applicationInstanceApiKeyManage` lets alice and bob mint instance keys, which they need next.
+- `applicationInstancePermissionRequestAccess` and `applicationInstancePermissionGrantAccess`
+  let them request and approve access to each other's topics in Console, which step 7 uses.
 
 alice and bob are listed in `members` because they're local users: `externalGroups` are
 matched against the groups your identity provider sends at login, and local users have none.
 With SSO you'd use `externalGroups`, as `website-analytics-dev-developers` does.
+
+### Create the topics and subjects
+
+Kafka resources belong to one instance, so each one is applied with an **application
+instance API key** for that instance. Now that the owners groups exist, alice and bob can
+mint those too:
+
+```bash
+WA_DEV_TOKEN=$(docker compose exec -T \
+  -e CDK_USER=alice@conduktor.io \
+  -e CDK_PASSWORD='aliceP4ss!' \
+  conduktor-ctl conduktor token create application-instance -i=website-analytics-dev dev-key)
+
+WA_PROD_TOKEN=$(docker compose exec -T \
+  -e CDK_USER=alice@conduktor.io \
+  -e CDK_PASSWORD='aliceP4ss!' \
+  conduktor-ctl conduktor token create application-instance -i=website-analytics-prod prod-key)
+
+HM_DEV_TOKEN=$(docker compose exec -T \
+  -e CDK_USER=bob@conduktor.io \
+  -e CDK_PASSWORD='bobP4ss!' \
+  conduktor-ctl conduktor token create application-instance -i=heatmap-dev dev-key)
+```
+
+You can also create these keys in Console, under **Application Catalog** > the application >
+the instance > **API Keys** > **New API Key**.
+
+Apply each instance's folder with its own key:
+
+```bash
+docker compose exec -e CDK_API_KEY=$WA_DEV_TOKEN conduktor-ctl \
+  conduktor apply -f applications/website-analytics/dev/
+
+docker compose exec -e CDK_API_KEY=$WA_PROD_TOKEN conduktor-ctl \
+  conduktor apply -f applications/website-analytics/prod/
+
+docker compose exec -e CDK_API_KEY=$HM_DEV_TOKEN conduktor-ctl \
+  conduktor apply -f applications/heatmap/dev/
+```
+
+Every resource is checked against its instance's boundary and policies before it's created.
+dev and heatmap go through cleanly. prod creates its topics and subject, but rejects one
+file:
+
+```
+Could not apply resource Topic/website-analytics.prod.replay: Policies check failed:
+- topic-labels: Topics must have a 'confidentiality' label set to one of: public, internal, restricted
+- topic-rules-prod: Production topics need less than or equal to 12 partitions. If you need an exception, plead your case to the platform team.
+Error: one or more resources could not be applied
+```
+
+That's step 5.
 
 Because these topics belong to an Application Instance, Console links them to their owner in
 the Topic Catalog. That's how another team discovers who owns a topic — and requests access
 as part of a pull request, rather than by asking around. It can take up to 30 seconds for
 new topics to appear, depending on when the indexer last polled.
 
-Note what the team did **not** have to do: no ticket, no central approval, no waiting.
+Note what the teams did **not** have to do: no ticket, no central approval, no waiting, and
+no admin credentials.
 
-## 5. Try something out of bounds
+## 5. Fix a rejected resource
 
-Everything so far used an admin token, which bypasses policy validation entirely — platform
-administrators are exempt by design. To see what the application team experiences, mint a
-token scoped to their application instance:
+The website-analytics team wants a topic for a replay job, and
+`applications/website-analytics/prod/replay.yml` is their first attempt. Step 4 rejected it
+for two reasons, one per policy. A resource that breaks several rules reports all of them at
+once, each with the `errorMessage` the platform team wrote, so the developer knows both what
+broke and what to do next. The CLI exits non-zero, so a pipeline stops here.
 
-```bash
-APP_TOKEN=$(docker compose exec -T -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
-  conduktor token create application-instance -i=website-analytics-prod prod-key)
-```
+In a real repo this happens on the pull request, not on your laptop — CI runs
+`conduktor apply --dry-run` and the violation shows up as a failed check before anyone
+reviews the change.
 
-The team wants a topic for a replay job, with 24 partitions. Create
-`applications/website-analytics/prod/replay.yml`:
-
-```yaml
-apiVersion: kafka/v2
-kind: Topic
-metadata:
-  cluster: "kafka-local"
-  name: website-analytics.prod.replay
-  labels:
-    instance: prod
-    business-unit: marketing
-    confidentiality: internal
-    team: website-analytics
-spec:
-  replicationFactor: 3
-  partitions: 24
-  configs:
-    cleanup.policy: delete
-    retention.ms: "604800000"
-    min.insync.replicas: "2"
-```
-
-Everything about that topic is fine except the partition count, which `topic-rules-prod`
-caps at 12. Apply it as the application team:
+The missing label is easy: uncomment `confidentiality: internal` in `replay.yml` and apply
+it again:
 
 ```bash
-docker compose exec -e CDK_API_KEY=$APP_TOKEN conduktor-ctl \
+docker compose exec -e CDK_API_KEY=$WA_PROD_TOKEN conduktor-ctl \
   conduktor apply -f applications/website-analytics/prod/replay.yml
 ```
 
@@ -310,37 +337,28 @@ Could not apply resource Topic/website-analytics.prod.replay: Policies check fai
 Error: one or more resources could not be applied
 ```
 
-The CLI exits non-zero, so a pipeline stops here. The rejection carries the `errorMessage`
-the platform team wrote, so the developer knows
-both what broke and what to do next. Failures are grouped by policy; a resource that breaks
-several rules reports all of them at once.
-
-In a real repo this happens on the pull request, not on your laptop — CI runs
-`conduktor apply --dry-run` and the violation shows up as a failed check before anyone
-reviews the change.
+The partition count is a different matter. `topic-rules-prod` caps production topics at 12,
+and lowering `partitions` would pass, but the team genuinely needs 24 for the replay job.
+That's not theirs to decide, which is step 6.
 
 Try a few variations to get a feel for the guardrails:
 
 - Rename the topic to `payments.replay` — `website-analytics-prod` doesn't own that prefix,
   so the boundary rejects it before any policy runs.
-- Drop the `confidentiality` label — `topic-labels` rejects it.
 - Move the same topic to the **dev** instance, keeping 24 partitions: rename it to
-  `website-analytics.dev.replay`, set the `instance` label to `dev`, and mint a token for
-  `website-analytics-dev`. `topic-rules-dev` caps dev at three. Keep the `prod` name or the
-  `prod` token and you hit the ownership boundary instead, before any policy runs.
-- Re-apply `applications/website-analytics/<instance>/` with an application-instance token
-  rather than the admin one. Step 4 applied those topics and subjects with the admin token,
-  so they weren't policy-checked; an application token runs them through the guardrails.
-- Apply `applications/website-analytics/` with the instance token. Strict application group
+  `website-analytics.dev.replay`, set the `instance` label to `dev`, and apply it with
+  `$WA_DEV_TOKEN`. `topic-rules-dev` caps dev at three. Keep the `prod` name or the `prod`
+  token and you hit the ownership boundary instead, before any policy runs.
+- Apply `applications/website-analytics/` with an instance key. Strict application group
   security rejects every ApplicationGroup and tells you to use an application token.
-- Add `topicProduce` to `website-analytics-prod-readers` and re-apply it with alice's
-  application key. `appgroup-restrictions` rejects it: production groups can only consume,
+- Add `topicProduce` to `website-analytics-prod-readers` and re-apply it with
+  `$WA_APP_TOKEN`. `appgroup-restrictions` rejects it: production groups can only consume,
   view config and manage data quality. Application keys go through policies; only admin keys
   bypass them.
 
 ## 6. Grant a policy exception
 
-The team genuinely does need 24 partitions, and the platform team agrees. Policies are
+The team makes its case for 24 partitions, and the platform team agrees. Policies are
 strict rather than absolute — the escape hatch is a deliberate, auditable exception.
 
 The resource doesn't change; its *ownership* does. It moves out of the team's folder and
@@ -355,7 +373,7 @@ docker compose exec -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
   conduktor apply -f platform/exceptions/website-analytics/prod/
 ```
 
-This time it succeeds. Nothing was configured to allow it — an AdminToken simply bypasses
+This time it succeeds. Nothing was configured to allow it — an admin token simply bypasses
 `ResourcePolicy` validation, which is exactly why the exception has to live in a
 platform-owned directory. In a GitOps repo that directory is CODEOWNED by the platform team,
 so granting an exception means a reviewed pull request with the reason recorded in the diff,
@@ -436,13 +454,10 @@ spec:
   grantedTo: "heatmap-dev"       # the other team's ApplicationInstance
 ```
 
-and apply it as website-analytics, with a token for its dev instance — no admin token
-involved:
+and apply it as website-analytics, with alice's key for its dev instance from step 4 — no
+admin token involved:
 
 ```bash
-WA_DEV_TOKEN=$(docker compose exec -T -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
-  conduktor token create application-instance -i=website-analytics-dev dev-key)
-
 docker compose exec -e CDK_API_KEY=$WA_DEV_TOKEN conduktor-ctl \
   conduktor apply -f applications/website-analytics/dev/instance-permissions.yml
 ```

@@ -30,6 +30,7 @@ spec:
       permissions:
         - applicationInstancePermissionRequestAccess # ask other teams for access from the Topic Catalog
         - applicationInstancePermissionGrantAccess   # approve requests for heatmap-dev's topics
+        - applicationInstanceApiKeyManage            # mint instance API keys for CI and step 4
   permissions:
     - appInstance: heatmap-dev
       resourceType: TOPIC
