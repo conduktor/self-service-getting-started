@@ -1,6 +1,47 @@
-# ApplicationGroups grant Console UI permissions to people on the team.
-# appgroup-restrictions forbids listing users directly — membership comes from
-# your identity provider through externalGroups.
+# Owning an Application doesn't give its owners UI access in Console. To do that,
+# the application creates an ApplicationGroup for them. It's an application-owned
+# resource, so it lives here in the team's folder rather than under platform/.
+#
+# alice is listed in `members` because she's a local user: externalGroups are
+# matched against the groups your identity provider sends at login, and local
+# users log in with none. With SSO, use externalGroups instead. appgroup-restrictions
+# forbids direct members, so this file is applied with the admin token in step 4.
+---
+apiVersion: self-serve/v1
+kind: ApplicationGroup
+metadata:
+  application: website-analytics
+  name: website-analytics-dev-owners
+spec:
+  displayName: "Website Analytics Owners (dev)"
+  description: "UI access for website-analytics' owners to everything website-analytics-dev owns"
+  members:
+    - alice@conduktor.io
+  permissions:
+    - appInstance: website-analytics-dev
+      resourceType: TOPIC
+      patternType: LITERAL
+      name: "*" # '*' is scoped to what this application instance owns
+      permissions:
+        - topicViewConfig
+        - topicConsume
+        - topicProduce
+        - topicEditConfig
+        - topicCreate
+        - topicDelete
+    - appInstance: website-analytics-dev
+      resourceType: CONSUMER_GROUP
+      patternType: LITERAL
+      name: "*"
+      permissions:
+        - consumerGroupView
+        - consumerGroupReset
+        - consumerGroupCreate
+        - consumerGroupDelete
+---
+# The wider team's group, the way you'd set it up with SSO: membership comes from
+# your identity provider through externalGroups, which is what
+# appgroup-restrictions expects.
 apiVersion: self-serve/v1
 kind: ApplicationGroup
 metadata:

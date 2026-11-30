@@ -1,29 +1,30 @@
-# Console UI permissions for the heatmap team in dev.
+# Owning an Application doesn't give its owners UI access in Console. To do that,
+# the application creates an ApplicationGroup for them. It's an application-owned
+# resource, so it lives here in the team's folder rather than under platform/.
 #
-# Owning the Application doesn't give bob data access in Console by itself;
-# that comes from an ApplicationGroup. The same group also carries access other
-# teams grant to heatmap-dev with userPermission: READ (see step 7 of the README).
+# bob is listed in `members` because he's a local user: externalGroups are
+# matched against the groups your identity provider sends at login, and local
+# users log in with none. With SSO, use externalGroups instead. appgroup-restrictions
+# forbids direct members, so this file is applied with the admin token in step 4.
 #
-# bob is listed in `members` because he's a local user: externalGroups are matched
-# against the groups your identity provider sends at login, and local users log in
-# with none. With SSO you'd use externalGroups instead, and appgroup-restrictions
-# would reject this file if heatmap applied it with its own token. Here it's
-# applied with the admin token in step 4.
+# The same group also carries access other teams grant to heatmap-dev with
+# userPermission: READ (see step 7 of the README).
+---
 apiVersion: self-serve/v1
 kind: ApplicationGroup
 metadata:
   application: heatmap
-  name: heatmap-dev-developers
+  name: heatmap-dev-owners
 spec:
-  displayName: "Heatmap Developers (dev)"
-  description: "Full control over heatmap resources in dev"
+  displayName: "Heatmap Owners (dev)"
+  description: "UI access for heatmap's owners to everything heatmap-dev owns or is granted"
   members:
     - bob@conduktor.io
   permissions:
     - appInstance: heatmap-dev
       resourceType: TOPIC
       patternType: LITERAL
-      name: "*" # covers heatmap's own topics and topics granted to heatmap-dev
+      name: "*" # heatmap-dev's own topics and topics granted to it
       permissions:
         - topicViewConfig
         - topicConsume

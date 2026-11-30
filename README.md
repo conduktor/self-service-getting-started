@@ -52,7 +52,7 @@ belongs to the application team — in a real repo, enforced with CODEOWNERS.
 | `ApplicationInstance` | `platform/applications/<app>/<instance>.yml` | Binds the application to a cluster, sets its resource boundary and its policies |
 | `ResourcePolicy` | `platform/policies/` | Seven CEL guardrails on topics, subjects, connectors and application groups |
 | `Topic`, `Subject` | `applications/<app>/<instance>/` | The resources the team manages day to day |
-| `ApplicationGroup` | `applications/<app>/<instance>/` | Console UI permissions for team members |
+| `ApplicationGroup` | `applications/<app>/<instance>/` | Console UI access for the application's owners and team members |
 | `ApplicationInstancePermission` | `applications/website-analytics/<instance>/` | Cross-team access grants |
 
 ### The two teams
@@ -207,6 +207,19 @@ docker compose exec -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
   conduktor apply -f applications/heatmap/dev/
 ```
 
+Each team's `dev/` folder also has an owners ApplicationGroup: `website-analytics-dev-owners`
+for alice and `heatmap-dev-owners` for bob. Owning an Application doesn't give its owners UI
+access in Console. To do that, the application creates an ApplicationGroup for them. It's an
+application-owned resource, so it lives in the team's folder rather than under `platform/`.
+Log in as `alice@conduktor.io` / `aliceP4ss!` and you can browse website-analytics' dev
+topics, but not heatmap's.
+
+alice and bob are listed in `members` because they're local users: `externalGroups` are
+matched against the groups your identity provider sends at login, and local users have none.
+With SSO you'd use `externalGroups`, as `website-analytics-dev-developers` does.
+`appgroup-restrictions` forbids direct members, which is fine here because step 4 uses the
+admin token.
+
 Because these topics belong to an Application Instance, Console links them to their owner in
 the Topic Catalog. That's how another team discovers who owns a topic — and requests access
 as part of a pull request, rather than by asking around. It can take up to 30 seconds for
@@ -284,7 +297,8 @@ Try a few variations to get a feel for the guardrails:
 - Re-apply `applications/website-analytics/<instance>/` with an application-instance token
   rather than the admin one. Step 4 used the admin token, so none of those resources were
   policy-checked; an application token runs them through the guardrails, including
-  `appgroup-restrictions` on the ApplicationGroups.
+  `appgroup-restrictions` on the ApplicationGroups. The dev owners group fails it, because
+  it lists alice directly.
 
 ## 6. Grant a policy exception
 
@@ -381,7 +395,7 @@ Run the consumer again and the click comes through. Conduktor gave `sa-heatmap-d
 and DESCRIBE_CONFIGS ACLs on that one topic, and nothing else. Log in as
 `bob@conduktor.io` / `bobP4ss!` and he can now read the topic's messages in Console
 too. `userPermission: READ` gives the grant to heatmap-dev's ApplicationGroups, and bob is
-in `heatmap-dev-developers` (`applications/heatmap/dev/application-groups.yml`).
+in `heatmap-dev-owners`.
 
 A grant can only cover what the granting instance owns. Point `resource.name` at
 `heatmap.dev.tiles`, or at a topic outside `website-analytics.dev.`, and the apply is
