@@ -1,0 +1,27 @@
+# The dev instance of heatmap. Same shape and same guardrails as
+# website-analytics-dev, with its own service account and prefixes.
+apiVersion: self-serve/v1
+kind: ApplicationInstance
+metadata:
+  application: heatmap
+  name: heatmap-dev
+spec:
+  cluster: "kafka-local"
+  serviceAccount: "sa-heatmap-dev"
+  policyRef:
+    - topic-naming
+    - topic-labels
+    - topic-rules-dev
+    - subject-rules
+    - connector-rules
+  defaultCatalogVisibility: PUBLIC
+  resources:
+    - type: TOPIC
+      patternType: PREFIXED
+      name: "heatmap.dev."
+    - type: CONSUMER_GROUP
+      patternType: PREFIXED
+      name: "heatmap.dev."
+    - type: SUBJECT
+      patternType: PREFIXED
+      name: "heatmap.dev."

@@ -1,0 +1,15 @@
+# The owner group for the second application, heatmap.
+# bob owns heatmap the way alice owns website-analytics: one owner group per
+# application, so each team only manages what it owns.
+---
+apiVersion: iam/v2
+kind: Group
+metadata:
+  name: heatmap-owners
+spec:
+  displayName: "Heatmap Owners"
+  description: "Owners of the heatmap application"
+  members:
+    - bob@conduktor.io
+  externalGroups:
+    - heatmap-owners

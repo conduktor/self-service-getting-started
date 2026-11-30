@@ -17,16 +17,17 @@ x-broker-properties: &broker-common-configs
     password="admin-secret" \
     user_admin="admin-secret";
   KAFKA_LISTENER_NAME_DOCKER_SASL_ENABLED_MECHANISMS: PLAIN
-  # The two service accounts below back the website-analytics application instances.
-  # Conduktor creates ACLs for these principals; declaring them here makes them real
-  # SASL users so you can actually produce and consume as the application.
+  # The service accounts below back the application instances. Conduktor creates ACLs
+  # for these principals; declaring them here makes them real SASL users so you can
+  # actually produce and consume as each application.
   KAFKA_LISTENER_NAME_DOCKER_PLAIN_SASL_JAAS_CONFIG:
     org.apache.kafka.common.security.plain.PlainLoginModule required \
     username="admin" \
     password="admin-secret" \
     user_admin="admin-secret" \
     user_sa-website-analytics-dev="dev-secret" \
-    user_sa-website-analytics-prod="prod-secret";
+    user_sa-website-analytics-prod="prod-secret" \
+    user_sa-heatmap-dev="heatmap-dev-secret";
   KAFKA_SASL_JAAS_CONFIG:
     org.apache.kafka.common.security.plain.PlainLoginModule required \
     username="admin" \

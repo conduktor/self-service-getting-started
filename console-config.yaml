@@ -5,14 +5,14 @@ admin:
   email: admin@conduktor.io
   password: adminP4ss!
 
-# Two extra local users so you can log in as a member of the website-analytics team
-# and see what the application team sees.
+# One local user per application team, so you can log in as each team and see what
+# they see. alice owns website-analytics, bob owns heatmap (see platform/groups/).
 auth:
   local-users:
     - email: alice@conduktor.io
-      password: aliceP4ss!
+      password: Alice-Secret1!
     - email: bob@conduktor.io
-      password: bobP4ss!
+      password: Bob-Secret1!
 
 # Note: no `clusters:` block here on purpose.
 # In this quick start the Kafka cluster is a *managed resource* — it's declared in

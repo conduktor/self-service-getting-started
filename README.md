@@ -28,12 +28,15 @@ platform/                    # Platform team resources
   policies/                  #   ResourcePolicy guardrails
   applications/              #   Applications and ApplicationInstances
     website-analytics/
+    heatmap/
   exceptions/                #   Agreed policy exceptions, applied with an AdminToken
     website-analytics/<instance>/
 applications/                # Application team resources
   website-analytics/
     dev/                     #   topics, subjects, connectors, groups, permissions
     prod/
+  heatmap/
+    dev/                     #   a second team, which reads website-analytics' data
 ```
 
 `platform/` is managed exclusively by the platform team. `applications/<app>/<instance>/`
@@ -45,12 +48,22 @@ belongs to the application team — in a real repo, enforced with CODEOWNERS.
 |---|---|---|
 | `KafkaCluster` | `platform/clusters/` | The Kafka endpoint applications bind to |
 | `Group` | `platform/groups/` | Console Groups that own applications |
-| `Application` | `platform/applications/website-analytics/application.yml` | The unit of ownership |
-| `ApplicationInstance` | `platform/applications/website-analytics/{dev,prod}.yml` | Binds the application to a cluster, sets its resource boundary and its policies |
+| `Application` | `platform/applications/<app>/application.yml` | The unit of ownership: `website-analytics` and `heatmap` |
+| `ApplicationInstance` | `platform/applications/<app>/<instance>.yml` | Binds the application to a cluster, sets its resource boundary and its policies |
 | `ResourcePolicy` | `platform/policies/` | Seven CEL guardrails on topics, subjects, connectors and application groups |
-| `Topic`, `Subject` | `applications/website-analytics/<instance>/` | The resources the team manages day to day |
-| `ApplicationGroup` | `applications/website-analytics/<instance>/` | Console UI permissions for team members |
+| `Topic`, `Subject` | `applications/<app>/<instance>/` | The resources the team manages day to day |
+| `ApplicationGroup` | `applications/<app>/<instance>/` | Console UI permissions for team members |
 | `ApplicationInstancePermission` | `applications/website-analytics/<instance>/` | Cross-team access grants |
+
+### The two teams
+
+| Application | Owner group | Owner | Service account (dev) |
+|---|---|---|---|
+| `website-analytics` | `website-analytics-owners` | `alice@conduktor.io` / `Alice-Secret1!` | `sa-website-analytics-dev` |
+| `heatmap` | `heatmap-owners` | `bob@conduktor.io` / `Bob-Secret1!` | `sa-heatmap-dev` |
+
+website-analytics produces clickstream events. heatmap builds click heatmaps from them,
+so it needs to read a topic it doesn't own — that's step 7.
 
 ### The policies
 
@@ -95,7 +108,9 @@ export CDK_LICENSE=<your-license-key>
 This brings up Console with its Postgres and monitoring containers, a three-broker Kafka
 cluster, Schema Registry, Conduktor Gateway and the Conduktor CLI. It returns once every
 container is healthy. Log in at [http://localhost:8080](http://localhost:8080) as
-`admin@conduktor.io` / `adminP4ss!` to watch resources appear as you create them.
+`admin@conduktor.io` / `adminP4ss!` to watch resources appear as you create them. Two more
+local users stand in for the application teams: `alice@conduktor.io` / `Alice-Secret1!`
+and `bob@conduktor.io` / `Bob-Secret1!`.
 
 ## 2. Mint an admin token
 
@@ -128,7 +143,8 @@ platform team's job. Order matters — each step references the one before it.
 docker compose exec -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
   conduktor apply -f platform/clusters/
 
-# website-analytics-owners will own the Application, so it has to exist first
+# website-analytics-owners (alice) and heatmap-owners (bob) will own the two
+# Applications, so they have to exist first
 docker compose exec -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
   conduktor apply -f platform/groups/
 
@@ -136,9 +152,11 @@ docker compose exec -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
 docker compose exec -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
   conduktor apply -f platform/policies/
 
-# The Application and its dev and prod instances
+# Both Applications: website-analytics with its dev and prod instances, and heatmap
+# with a dev instance
 docker compose exec -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
-  conduktor apply -f platform/applications/website-analytics/
+  conduktor apply -f platform/applications/website-analytics/ \
+  -f platform/applications/heatmap/
 ```
 
 Open `platform/applications/website-analytics/prod.yml` and look at what an
@@ -184,6 +202,9 @@ docker compose exec -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
 
 docker compose exec -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
   conduktor apply -f applications/website-analytics/prod/
+
+docker compose exec -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
+  conduktor apply -f applications/heatmap/dev/
 ```
 
 Because these topics belong to an Application Instance, Console links them to their owner in
@@ -288,7 +309,90 @@ platform-owned directory. In a GitOps repo that directory is CODEOWNED by the pl
 so granting an exception means a reviewed pull request with the reason recorded in the diff,
 not a quietly loosened policy that every other team inherits.
 
-## 7. Tear down
+## 7. Share data with another team
+
+heatmap's owner, bob, wants to build heatmaps from `website-analytics.dev.clicks`. Logged in
+as bob, he can find the topic and its owner in the Topic Catalog, but heatmap doesn't own
+it, so neither bob nor heatmap's service account can read it.
+
+Put some clicks on the topic as website-analytics, using its own service account:
+
+```bash
+docker compose exec -T kafka-1 /opt/kafka/bin/kafka-console-producer.sh \
+  --bootstrap-server kafka-1:9092 --topic website-analytics.dev.clicks \
+  --producer-property security.protocol=SASL_PLAINTEXT \
+  --producer-property sasl.mechanism=PLAIN \
+  --producer-property 'sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username="sa-website-analytics-dev" password="dev-secret";' \
+  <<< '{"page":"/pricing","x":412,"y":88}'
+```
+
+Then try to read them as heatmap:
+
+```bash
+docker compose exec kafka-1 /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server kafka-1:9092 --topic website-analytics.dev.clicks \
+  --group heatmap.dev.clicks-reader --from-beginning --max-messages 1 \
+  --consumer-property security.protocol=SASL_PLAINTEXT \
+  --consumer-property sasl.mechanism=PLAIN \
+  --consumer-property 'sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username="sa-heatmap-dev" password="heatmap-dev-secret";'
+```
+
+```
+ERROR Error processing message, terminating consumer process:
+org.apache.kafka.common.errors.TopicAuthorizationException: Not authorized to access topics: [website-analytics.dev.clicks]
+```
+
+The consumer group is fine — heatmap owns the `heatmap.dev.` prefix — but the topic isn't
+heatmap's to read.
+
+Access is website-analytics' decision, not the platform team's: they own the topic, so they
+own the grant. Uncomment the resource in
+`applications/website-analytics/dev/instance-permissions.yml`:
+
+```yaml
+apiVersion: self-serve/v1
+kind: ApplicationInstancePermission
+metadata:
+  application: website-analytics
+  appInstance: website-analytics-dev
+  name: website-analytics-dev-clicks-to-heatmap-dev
+spec:
+  resource:
+    type: TOPIC
+    name: "website-analytics.dev.clicks"
+    patternType: LITERAL
+  serviceAccountPermission: READ # ACLs for sa-heatmap-dev on Kafka
+  userPermission: READ           # heatmap-dev's ApplicationGroups can read it in Console
+  grantedTo: "heatmap-dev"       # the other team's ApplicationInstance
+```
+
+and apply it as website-analytics, with a token for its dev instance — no admin token
+involved:
+
+```bash
+WA_DEV_TOKEN=$(docker compose exec -T -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
+  conduktor token create application-instance -i=website-analytics-dev dev-key)
+
+docker compose exec -e CDK_API_KEY=$WA_DEV_TOKEN conduktor-ctl \
+  conduktor apply -f applications/website-analytics/dev/instance-permissions.yml
+```
+
+Run the consumer again and the click comes through. Conduktor gave `sa-heatmap-dev` READ
+and DESCRIBE_CONFIGS ACLs on that one topic, and nothing else. Log in as
+`bob@conduktor.io` / `Bob-Secret1!` and he can now read the topic's messages in Console
+too. `userPermission: READ` gives the grant to heatmap-dev's ApplicationGroups, and bob is
+in `heatmap-dev-developers` (`applications/heatmap/dev/application-groups.yml`).
+
+A grant can only cover what the granting instance owns. Point `resource.name` at
+`heatmap.dev.tiles`, or at a topic outside `website-analytics.dev.`, and the apply is
+rejected. `spec` is immutable, so to change a grant, delete it and apply a new one;
+deleting it revokes the access.
+
+In a real repo, heatmap opens a pull request that adds this file to website-analytics'
+folder, and website-analytics' CODEOWNERS approve it. The record of who can read the topic,
+and who agreed to it, is the file and its history.
+
+## 8. Tear down
 
 ```bash
 ./stop.sh
