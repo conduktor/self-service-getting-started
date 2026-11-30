@@ -229,12 +229,7 @@ docker compose exec -e CDK_API_KEY=$HM_APP_TOKEN conduktor-ctl \
   conduktor apply -f applications/heatmap/application-groups.yml
 ```
 
-An application API key reads its application and manages its ApplicationGroups, and that's
-all: it can't create topics, and alice's key can't touch heatmap's groups. Application
-*instance* keys can't manage ApplicationGroups at all, because the stack runs Console with
-`CDK_APPLICATIONGROUPSTRICTSECURITY=true`. Without it, a key for one environment could apply
-a group that grants access to another. See
-[Secure application groups across environments](https://docs.conduktor.io/guide/tutorials/secure-application-groups).
+An application API key reads its application and manages its ApplicationGroups.
 
 Owning an Application doesn't give its owners UI access in Console. The owners groups do
 that: `website-analytics-dev-owners` for alice and `heatmap-dev-owners` for bob. Log in as
@@ -367,7 +362,7 @@ label recording the ticket that authorized it.
 
 ```bash
 docker compose exec -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
-  conduktor apply -f platform/exceptions/website-analytics/prod/
+  conduktor apply -f platform/exceptions/website-analytics/prod/high-partition-topic.yml
 ```
 
 This time it succeeds. Nothing was configured to allow it — an admin token simply bypasses
