@@ -10,9 +10,9 @@ admin:
 auth:
   local-users:
     - email: alice@conduktor.io
-      password: Alice-Secret1!
+      password: aliceP4ss!
     - email: bob@conduktor.io
-      password: Bob-Secret1!
+      password: bobP4ss!
 
 # Note: no `clusters:` block here on purpose.
 # In this quick start the Kafka cluster is a *managed resource* — it's declared in

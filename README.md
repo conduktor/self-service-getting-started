@@ -59,8 +59,8 @@ belongs to the application team — in a real repo, enforced with CODEOWNERS.
 
 | Application | Owner group | Owner | Service account (dev) |
 |---|---|---|---|
-| `website-analytics` | `website-analytics-owners` | `alice@conduktor.io` / `Alice-Secret1!` | `sa-website-analytics-dev` |
-| `heatmap` | `heatmap-owners` | `bob@conduktor.io` / `Bob-Secret1!` | `sa-heatmap-dev` |
+| `website-analytics` | `website-analytics-owners` | `alice@conduktor.io` / `aliceP4ss!` | `sa-website-analytics-dev` |
+| `heatmap` | `heatmap-owners` | `bob@conduktor.io` / `bobP4ss!` | `sa-heatmap-dev` |
 
 website-analytics produces clickstream events. heatmap builds click heatmaps from them,
 so it needs to read a topic it doesn't own — that's step 7.
@@ -109,8 +109,8 @@ This brings up Console with its Postgres and monitoring containers, a three-brok
 cluster, Schema Registry, Conduktor Gateway and the Conduktor CLI. It returns once every
 container is healthy. Log in at [http://localhost:8080](http://localhost:8080) as
 `admin@conduktor.io` / `adminP4ss!` to watch resources appear as you create them. Two more
-local users stand in for the application teams: `alice@conduktor.io` / `Alice-Secret1!`
-and `bob@conduktor.io` / `Bob-Secret1!`.
+local users stand in for the application teams: `alice@conduktor.io` / `aliceP4ss!`
+and `bob@conduktor.io` / `bobP4ss!`.
 
 ## 2. Mint an admin token
 
@@ -379,7 +379,7 @@ docker compose exec -e CDK_API_KEY=$WA_DEV_TOKEN conduktor-ctl \
 
 Run the consumer again and the click comes through. Conduktor gave `sa-heatmap-dev` READ
 and DESCRIBE_CONFIGS ACLs on that one topic, and nothing else. Log in as
-`bob@conduktor.io` / `Bob-Secret1!` and he can now read the topic's messages in Console
+`bob@conduktor.io` / `bobP4ss!` and he can now read the topic's messages in Console
 too. `userPermission: READ` gives the grant to heatmap-dev's ApplicationGroups, and bob is
 in `heatmap-dev-developers` (`applications/heatmap/dev/application-groups.yml`).
 
