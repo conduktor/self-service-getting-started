@@ -297,8 +297,8 @@ Error: one or more resources could not be applied
 That's step 5.
 
 Because these topics belong to an Application Instance, Console links them to their owner in
-the Topic Catalog. That's how another team discovers who owns a topic — and requests access
-as part of a pull request, rather than by asking around. It can take up to 30 seconds for
+the Topic Catalog. That's how another team discovers who owns a topic, and requests access
+as part of a pull request rather than by asking around. It can take up to 30 seconds for
 new topics to appear, depending on when the indexer last polled.
 
 Note what the teams did **not** have to do: no ticket, no central approval, no waiting, and
@@ -316,7 +316,7 @@ In a real repo this happens on the pull request, not on your laptop — CI runs
 `conduktor apply --dry-run` and the violation shows up as a failed check before anyone
 reviews the change.
 
-The missing label is easy: uncomment `confidentiality: internal` in `replay.yml` and apply
+The missing label is the quick fix: uncomment `confidentiality: internal` in `replay.yml` and apply
 it again:
 
 ```bash
@@ -353,7 +353,7 @@ Try a few variations to get a feel for the guardrails:
 ## 6. Grant a policy exception
 
 The team makes its case for 24 partitions, and the platform team agrees. Policies are
-strict rather than absolute — the escape hatch is a deliberate, auditable exception.
+strict rather than absolute: the escape hatch is a deliberate, auditable exception.
 
 The resource doesn't change; its *ownership* does. It moves out of the team's folder and
 into `platform/exceptions/`, where only the platform team can write. That file is already in
@@ -365,7 +365,7 @@ docker compose exec -e CDK_API_KEY=$ADMIN_TOKEN conduktor-ctl \
   conduktor apply -f platform/exceptions/website-analytics/prod/high-partition-topic.yml
 ```
 
-This time it succeeds. Nothing was configured to allow it — an admin token simply bypasses
+This time it succeeds. Nothing was configured to allow it. An admin token bypasses
 `ResourcePolicy` validation, which is exactly why the exception has to live in a
 platform-owned directory. In a GitOps repo that directory is CODEOWNED by the platform team,
 so granting an exception means a reviewed pull request with the reason recorded in the diff,
