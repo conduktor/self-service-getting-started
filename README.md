@@ -316,7 +316,7 @@ In a real repo this happens on the pull request, not on your laptop — CI runs
 `conduktor apply --dry-run` and the violation shows up as a failed check before anyone
 reviews the change.
 
-The missing label is the quick fix: uncomment `confidentiality: internal` in `replay.yml` and apply
+To fix the error for the missing label, uncomment `confidentiality: internal` in `replay.yml` and apply
 it again:
 
 ```bash
