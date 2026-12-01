@@ -1,18 +1,5 @@
-# Uncomment to grant another team's application instance access to your topics.
-# This is how cross-team access happens without the platform team in the loop —
-# you own the topic, so you own the grant.
+# Cross-team access grants for topics website-analytics-dev owns.
 #
-# apiVersion: self-serve/v1
-# kind: ApplicationInstancePermission
-# metadata:
-#   application: website-analytics
-#   appInstance: website-analytics-dev
-#   name: allow-heatmap-read-clicks
-# spec:
-#   resource:
-#     type: TOPIC
-#     name: "website-analytics.dev.clicks"
-#     patternType: LITERAL
-#   serviceAccountPermission: READ
-#   userPermission: NONE
-#   grantedTo: "heatmap-dev" # the other team's ApplicationInstance name
+# website-analytics owns its topics, so website-analytics grants access to them.
+# The platform team isn't in the loop. Step 7 of the README appends a grant here
+# that lets heatmap-dev read website-analytics.dev.clicks.

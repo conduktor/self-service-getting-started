@@ -1,0 +1,14 @@
+# A second application, owned by a different team. heatmap builds click heatmaps,
+# so it needs to read website-analytics' clicks topic, which it doesn't own.
+# The platform team only sets up its boundary; access to the other team's data is
+# granted by the team that owns that data. See applications/website-analytics/dev/instance-permissions.yml.
+apiVersion: self-serve/v1
+kind: Application
+metadata:
+  name: heatmap
+spec:
+  title: "Heatmap"
+  description: "Click heatmaps built from website-analytics clickstream events"
+  owner: "heatmap-owners" # Console Group technical-id
+  policyRef:
+    - appgroup-restrictions

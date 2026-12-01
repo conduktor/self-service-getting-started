@@ -11,3 +11,15 @@ spec:
   schemaFile: applications/website-analytics/dev/schemas/page-views-value.avsc
   format: AVRO
   compatibility: BACKWARD
+---
+# The schema for website-analytics.dev.clicks, the topic heatmap reads in step 7.
+# The producer in step 7 sends plain JSON, so this is a JSON Schema rather than Avro.
+apiVersion: kafka/v2
+kind: Subject
+metadata:
+  cluster: "kafka-local"
+  name: website-analytics.dev.clicks-value
+spec:
+  schemaFile: applications/website-analytics/dev/schemas/clicks-value.json
+  format: JSON
+  compatibility: BACKWARD

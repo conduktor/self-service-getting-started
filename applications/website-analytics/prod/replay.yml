@@ -10,7 +10,7 @@ metadata:
     team: website-analytics
 spec:
   replicationFactor: 3
-  partitions: 24     # lower to < 12 to pass
+  partitions: 24     # lower to <= 12 to pass
   configs:
     cleanup.policy: delete
     retention.ms: "604800000"

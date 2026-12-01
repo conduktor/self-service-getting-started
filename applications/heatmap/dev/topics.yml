@@ -1,0 +1,22 @@
+# Topics owned by heatmap-dev. heatmap reads website-analytics.dev.clicks, which it
+# doesn't own, and writes its aggregates here, which it does.
+---
+apiVersion: kafka/v2
+kind: Topic
+metadata:
+  cluster: "kafka-local"
+  name: heatmap.dev.tiles
+  labels:
+    instance: dev
+    business-unit: marketing
+    confidentiality: internal
+    team: heatmap
+  description: |
+    # Heatmap tiles
+    Click counts per page and screen region, aggregated from website-analytics.dev.clicks.
+spec:
+  replicationFactor: 3
+  partitions: 3
+  configs:
+    cleanup.policy: delete
+    retention.ms: "604800000" # 7 days

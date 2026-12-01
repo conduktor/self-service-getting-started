@@ -5,8 +5,8 @@ admin:
   email: admin@conduktor.io
   password: adminP4ss!
 
-# Two extra local users so you can log in as a member of the website-analytics team
-# and see what the application team sees.
+# One local user per application team, so you can log in as each team and see what
+# they see. alice owns website-analytics, bob owns heatmap (see platform/groups/).
 auth:
   local-users:
     - email: alice@conduktor.io

@@ -1,0 +1,54 @@
+# ApplicationGroups give people Console UI access to heatmap's resources.
+#
+# They're applied with an *application* API key, which bob, as the owner of
+# heatmap, mints for this one job. An application API key covers every instance of
+# the application but can't touch Kafka resources. Application *instance* keys
+# can't manage ApplicationGroups at all: the stack runs with strict application
+# group security on (CDK_APPLICATIONGROUPSTRICTSECURITY in docker-compose.yml).
+# See https://docs.conduktor.io/guide/tutorials/secure-application-groups
+#
+# Owning an Application doesn't give its owners UI access in Console, so the
+# owners group comes first. bob is listed in `members` because local users
+# log in with no identity-provider groups for externalGroups to match. With SSO,
+# use externalGroups.
+#
+# The owners group also carries access other teams grant to heatmap-dev with
+# userPermission: READ (see step 7 of the README).
+---
+apiVersion: self-serve/v1
+kind: ApplicationGroup
+metadata:
+  application: heatmap
+  name: heatmap-dev-owners
+spec:
+  displayName: "Heatmap Owners (dev)"
+  description: "UI access for heatmap's owners to everything heatmap-dev owns or is granted"
+  members:
+    - bob@conduktor.io
+  instancePermissions:
+    - appInstance: heatmap-dev
+      permissions:
+        - applicationInstancePermissionRequestAccess # ask other teams for access from the Topic Catalog
+        - applicationInstancePermissionGrantAccess   # approve requests for heatmap-dev's topics
+        - applicationInstanceApiKeyManage            # mint instance API keys for CI and step 4
+  permissions:
+    - appInstance: heatmap-dev
+      resourceType: TOPIC
+      patternType: LITERAL
+      name: "*" # heatmap-dev's own topics and topics granted to it
+      permissions:
+        - topicViewConfig
+        - topicConsume
+        - topicProduce
+        - topicEditConfig
+        - topicCreate
+        - topicDelete
+    - appInstance: heatmap-dev
+      resourceType: CONSUMER_GROUP
+      patternType: LITERAL
+      name: "*"
+      permissions:
+        - consumerGroupView
+        - consumerGroupReset
+        - consumerGroupCreate
+        - consumerGroupDelete

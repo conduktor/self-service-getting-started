@@ -15,4 +15,4 @@
 #     patternType: LITERAL
 #   serviceAccountPermission: READ
 #   userPermission: NONE
-#   grantedTo: "heatmap-dev" # the other team's ApplicationInstance name
+#   grantedTo: "heatmap-prod" # the other team's ApplicationInstance name (the quick start only creates heatmap-dev)
