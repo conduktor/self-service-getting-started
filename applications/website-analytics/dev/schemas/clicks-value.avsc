@@ -1,0 +1,12 @@
+{
+  "type": "record",
+  "namespace": "io.conduktor.websiteanalytics",
+  "name": "Click",
+  "doc": "One click on a page of the company website, with its position on screen",
+  "fields": [
+    { "name": "session_id", "type": "string", "doc": "Browser session the click belongs to" },
+    { "name": "page", "type": "string", "doc": "Path of the page, for example /pricing" },
+    { "name": "x", "type": "int", "doc": "Horizontal position in pixels from the left edge" },
+    { "name": "y", "type": "int", "doc": "Vertical position in pixels from the top edge" }
+  ]
+}

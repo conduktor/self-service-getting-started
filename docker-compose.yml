@@ -169,6 +169,9 @@ services:
     container_name: schema-registry
     ports:
       - 8081:8081
+    volumes:
+      # The Avro console producer in step 7 reads the clicks schema from the repo
+      - ./:/self-service:ro
     environment:
       SCHEMA_REGISTRY_HOST_NAME: schema-registry
       SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
@@ -177,6 +180,9 @@ services:
       SCHEMA_REGISTRY_KAFKASTORE_SASL_MECHANISM: PLAIN
       SCHEMA_REGISTRY_KAFKASTORE_SASL_JAAS_CONFIG: org.apache.kafka.common.security.plain.PlainLoginModule required username="admin" password="admin-secret";
       SCHEMA_REGISTRY_KAFKASTORE_TOPIC_REPLICATION_FACTOR: 3
+      # Also applies to the Avro console tools run in this container in step 7,
+      # which otherwise print a few hundred lines of client config per run
+      SCHEMA_REGISTRY_LOG4J_ROOT_LOGLEVEL: WARN
     healthcheck:
       test: curl --fail --silent http://localhost:8081/subjects --output /dev/null || exit 1
       interval: 5s

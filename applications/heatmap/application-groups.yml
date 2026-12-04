@@ -52,3 +52,9 @@ spec:
         - consumerGroupReset
         - consumerGroupCreate
         - consumerGroupDelete
+    - appInstance: heatmap-dev
+      resourceType: SUBJECT
+      patternType: LITERAL
+      name: "*" # lets bob see schemas granted to heatmap-dev, like website-analytics.dev.clicks-value
+      permissions:
+        - subjectView
