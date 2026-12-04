@@ -51,7 +51,7 @@ belongs to the application team — in a real repo, enforced with CODEOWNERS.
 | `KafkaCluster` | `platform/clusters/` | The Kafka endpoint applications bind to |
 | `Group` | `platform/groups/` | Console Groups that own applications |
 | `Application` | `platform/applications/<app>/application.yml` | The unit of ownership: `website-analytics` and `heatmap` |
-| `ApplicationInstance` | `platform/applications/<app>/<instance>.yml` | Binds the application to a cluster, sets its resource boundary and its policies |
+| `ApplicationInstance` | `platform/applications/<app>/<instance>.yml` | Binds the application to a specific environment: its cluster, service account, policies and resource boundary |
 | `ResourcePolicy` | `platform/policies/` | Seven CEL guardrails on topics, subjects, connectors and application groups |
 | `Topic`, `Subject` | `applications/<app>/<instance>/` | The resources the team manages day to day |
 | `ApplicationGroup` | `applications/<app>/application-groups.yml` | Console UI access for the application's owners and team members |
@@ -192,10 +192,13 @@ spec:
       name: "website-analytics.prod."
 ```
 
-`resources` is the boundary: this application instance can do what it likes to any topic,
-consumer group or subject matching `website-analytics.prod.`, and nothing at all outside it.
-`policyRef` is the guardrail: every resource it applies is validated against those policies
-first.
+An ApplicationInstance binds an application to a specific environment. `cluster` is where its
+resources live. `serviceAccount` is the Kafka principal its producers and consumers
+authenticate as, and Conduktor creates that principal's ACLs for everything the instance owns
+or is granted. `resources` is the boundary: this application instance can do what it likes to
+any topic, consumer group or subject matching `website-analytics.prod.`, and nothing at all
+outside it. `policyRef` is the guardrail: every resource it applies is validated against those
+policies first.
 
 Policies and applications are now visible in Console under **Resource policies** and the
 **Application Catalog**. Delegation is complete — everything from here is the application
@@ -375,28 +378,40 @@ not a quietly loosened policy that every other team inherits.
 
 heatmap's owner, bob, wants to build heatmaps from `website-analytics.dev.clicks`. Logged in
 as bob, he can find the topic and its owner in the Topic Catalog, but heatmap doesn't own
-it, so neither bob nor heatmap's service account can read it.
+it, so neither bob nor heatmap's service account can read it. To decode the clicks, heatmap
+also needs their schema, the `website-analytics.dev.clicks-value` subject that
+website-analytics registered in step 4.
 
-Put some clicks on the topic as website-analytics, using its own service account:
+Put a click on the topic as website-analytics, using its own service account. The Avro
+console producer ships in the Schema Registry image, so it runs there:
 
 ```bash
-docker compose exec -T kafka-1 /opt/kafka/bin/kafka-console-producer.sh \
+docker compose exec -T schema-registry kafka-avro-console-producer \
   --bootstrap-server kafka-1:9092 --topic website-analytics.dev.clicks \
-  --producer-property security.protocol=SASL_PLAINTEXT \
-  --producer-property sasl.mechanism=PLAIN \
-  --producer-property 'sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username="sa-website-analytics-dev" password="dev-secret";' \
+  --command-property security.protocol=SASL_PLAINTEXT \
+  --command-property sasl.mechanism=PLAIN \
+  --command-property 'sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username="sa-website-analytics-dev" password="dev-secret";' \
+  --reader-property schema.registry.url=http://localhost:8081 \
+  --reader-property value.schema.file=/self-service/applications/website-analytics/dev/schemas/clicks-value.avsc \
+  --reader-property auto.register.schemas=false \
   <<< '{"session_id":"s-42","page":"/pricing","x":412,"y":88}'
 ```
 
-Then try to read them as heatmap:
+`auto.register.schemas=false` makes the producer serialize against the subject the team
+applied through Conduktor instead of registering its own version. A record that doesn't fit
+the schema, such as `"x":"left"`, fails with a `SerializationException` before it reaches
+Kafka.
+
+Then try to read it as heatmap:
 
 ```bash
-docker compose exec kafka-1 /opt/kafka/bin/kafka-console-consumer.sh \
+docker compose exec -T schema-registry kafka-avro-console-consumer \
   --bootstrap-server kafka-1:9092 --topic website-analytics.dev.clicks \
   --group heatmap.dev.clicks-reader --from-beginning --max-messages 1 \
-  --consumer-property security.protocol=SASL_PLAINTEXT \
-  --consumer-property sasl.mechanism=PLAIN \
-  --consumer-property 'sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username="sa-heatmap-dev" password="heatmap-dev-secret";'
+  --command-property security.protocol=SASL_PLAINTEXT \
+  --command-property sasl.mechanism=PLAIN \
+  --command-property 'sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username="sa-heatmap-dev" password="heatmap-dev-secret";' \
+  --formatter-property schema.registry.url=http://localhost:8081
 ```
 
 ```
@@ -408,8 +423,9 @@ The consumer group is fine — heatmap owns the `heatmap.dev.` prefix — but th
 heatmap's to read.
 
 Access is website-analytics' decision, not the platform team's: they own the topic, so they
-own the grant. There are two ways to give it. Pick one; both end in the same
-`ApplicationInstancePermission`.
+own the grant. Sharing data means sharing its schema too, so heatmap gets two grants: one for
+the topic and one for its subject. There are two ways to give the topic grant. Pick one; both
+end in the same `ApplicationInstancePermission`.
 
 **Option A: request and approve in Console.** The owners ApplicationGroups from step 4
 carry two instance permissions. `applicationInstancePermissionRequestAccess` lets bob ask
@@ -426,8 +442,12 @@ Console creates the `ApplicationInstancePermission` for you:
 them can do the other's half: bob can't approve requests for website-analytics' topics, and
 alice can't request access on heatmap's behalf.
 
-**Option B: grant through GitOps.** Add the grant to
-`applications/website-analytics/dev/instance-permissions.yml`:
+Access requests in the Topic Catalog cover topics. Grant the subject with the second
+resource from option B.
+
+**Option B: grant through GitOps.** Add one grant for the topic and one for its subject to
+`applications/website-analytics/dev/instance-permissions.yml`. If you took option A, leave out
+the first one:
 
 ```bash
 cat >> applications/website-analytics/dev/instance-permissions.yml <<'EOF'
@@ -446,10 +466,25 @@ spec:
   serviceAccountPermission: READ # ACLs for sa-heatmap-dev on Kafka
   userPermission: READ           # heatmap-dev's ApplicationGroups can read it in the Console UI
   grantedTo: "heatmap-dev"       # the other team's ApplicationInstance
+---
+apiVersion: self-serve/v1
+kind: ApplicationInstancePermission
+metadata:
+  application: website-analytics
+  appInstance: website-analytics-dev
+  name: website-analytics-dev-clicks-schema-to-heatmap-dev
+spec:
+  resource:
+    type: SUBJECT
+    name: "website-analytics.dev.clicks-value"
+    patternType: LITERAL
+  serviceAccountPermission: READ # Schema Registry access for sa-heatmap-dev, where Conduktor manages it
+  userPermission: READ           # heatmap-dev's ApplicationGroups can view the schema in Console
+  grantedTo: "heatmap-dev"
 EOF
 ```
 
-Then apply it as website-analytics, with alice's key for its dev instance from step 4 — no
+Then apply them as website-analytics, with alice's key for its dev instance from step 4 — no
 admin token involved:
 
 ```bash
@@ -457,18 +492,35 @@ docker compose exec -e CDK_API_KEY=$WA_DEV_TOKEN conduktor-ctl \
   conduktor apply -f applications/website-analytics/dev/instance-permissions.yml
 ```
 
-Whichever option you picked, run the consumer again and the click comes through. Conduktor gave `sa-heatmap-dev` READ
-and DESCRIBE_CONFIGS ACLs on that one topic, and nothing else. Log in as
-`bob@conduktor.io` / `bobP4ss!` and he can now read the topic's messages in Console
-too. `userPermission: READ` gives the grant to heatmap-dev's ApplicationGroups, and bob is
-in `heatmap-dev-owners`.
+Whichever option you picked, run the consumer again and the click comes through, decoded
+with the clicks schema:
+
+```
+{"session_id":"s-42","page":"/pricing","x":412,"y":88}
+Processed a total of 1 messages
+```
+
+Conduktor gave `sa-heatmap-dev` READ and DESCRIBE_CONFIGS ACLs on that one topic, and nothing
+else. Log in as `bob@conduktor.io` / `bobP4ss!` and he can now read the topic's messages and
+view its schema in Console too. `userPermission: READ` gives the grants to heatmap-dev's
+ApplicationGroups, and bob is in `heatmap-dev-owners`, which holds `topicConsume` and
+`subjectView` on whatever heatmap-dev is granted.
+
+A topic grant already carries an implicit grant on the subjects that start with the topic's
+name, so `website-analytics.dev.clicks-value` would be covered without the second resource.
+Granting the subject explicitly keeps the record complete: the file names everything heatmap
+reads, and the grant still holds if the schema ever moves to a subject that isn't named after
+the topic. On the service account side, Kafka has no ACLs for subjects and the quick start's
+Schema Registry has no authentication, so `serviceAccountPermission` changes nothing here.
+Where Conduktor manages Schema Registry permissions, such as Confluent role bindings, it
+becomes read access to the subject for `sa-heatmap-dev`.
 
 A grant can only cover what the granting instance owns. Point `resource.name` at
-`heatmap.dev.tiles`, or at a topic outside `website-analytics.dev.`, and the apply is
-rejected. `spec` is immutable, so to change a grant, delete it and apply a new one;
+`heatmap.dev.tiles`, or at a topic or subject outside `website-analytics.dev.`, and the apply
+is rejected. `spec` is immutable, so to change a grant, delete it and apply a new one;
 deleting it revokes the access.
 
-In a real repo, heatmap opens a pull request that adds this file to website-analytics'
+In a real repo, heatmap opens a pull request that adds these grants to website-analytics'
 folder, and website-analytics' CODEOWNERS approve it. The record of who can read the topic,
 and who agreed to it, is the file and its history. The two options combine: a request raised
 in Console has a **GitOps (YAML)** tab with the matching file, and applying it marks the

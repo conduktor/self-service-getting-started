@@ -1,5 +1,5 @@
 # Cross-team access grants for topics website-analytics-dev owns.
 #
 # website-analytics owns its topics, so website-analytics grants access to them.
-# The platform team isn't in the loop. Step 7 of the README appends a grant here
-# that lets heatmap-dev read website-analytics.dev.clicks.
+# The platform team isn't in the loop. Step 7 of the README appends grants here
+# that let heatmap-dev read website-analytics.dev.clicks and its schema.
